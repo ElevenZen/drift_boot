@@ -112,7 +112,7 @@ backup_directory = "backup"
 # ---------------------------------------------------------------------
 # Workspace Behavioral Settings
 # ---------------------------------------------------------------------
-# [settings]
+[settings]
 # Automatically inject non-interactive environment variables during lifecycle hooks (default: true)
 # hook_inject_non_interactive_envs = true
 
@@ -138,8 +138,8 @@ backup_directory = "backup"
 # Optional Git identity for render/ and install/ auto-commits.
 # Useful on machines without a global Git user or to use a separate identity.
 # Applied to render/.git/config and install/.git/config during 'drift repair'.
-# git_user_name = "Drift Bot"
-# git_user_email = "drift@localhost"
+git_user_name = "Drift Bot"
+git_user_email = "drift@localhost"
 
 # Automatic rollback policy on fatal installation failure during 'drift deploy' / 'drift apply'.
 # Options: "auto" (read [package] auto_rollback, default), "always"/"yes", or "never"/"no".
