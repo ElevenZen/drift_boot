@@ -1,9 +1,9 @@
 set -e
-sudo apt update
+sudo -E apt update
 
 # Install basic packages
 echo "INFO: Installing basic packages..." >&2
-sudo apt install -y \
+sudo -E apt install -y \
     build-essential \
     pkg-config \
     make \
@@ -26,7 +26,7 @@ sudo apt install -y \
 
 # Install network tools
 echo "INFO: Installing network tools..." >&2
-sudo apt install -y \
+sudo -E apt install -y \
     ca-certificates \
     lsb-release \
     software-properties-common \
@@ -39,7 +39,7 @@ sudo apt install -y \
 
 # Install libs for compiling various software
 echo "INFO: Installing libraries for compiling software..." >&2
-sudo apt install -y \
+sudo -E apt install -y \
     libboost-all-dev \
     libcurl4-openssl-dev \
     libtest-output-perl \
@@ -58,7 +58,7 @@ sudo apt install -y \
 
 # Install Python3 and related packages
 echo "INFO: Installing Python3 and related packages..." >&2
-sudo apt install -y \
+sudo -E apt install -y \
     python3 \
     python-is-python3 \
     python3-dev \
@@ -69,7 +69,7 @@ sudo apt install -y \
 
 # Install fonts and rendering dependencies
 echo "INFO: Installing fonts and rendering dependencies..." >&2
-sudo apt install -y \
+sudo -E apt install -y \
     fontconfig \
     fonts-liberation \
     fonts-noto-cjk \
@@ -80,5 +80,5 @@ sudo apt install -y \
 # This needs to accept EULA, so may not be suitable for automated scripts.
 # sudo apt install ttf-mscorefonts-installer
 
-sudo apt clean
+sudo -E apt clean
 set +e
