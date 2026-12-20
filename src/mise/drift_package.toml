@@ -8,8 +8,9 @@ source_directory = "src"          # Package root relative to package directory
 # Advanced Flags
 # sudo = false
 # fully_controlled_dirs = []      # Sync deletions inside these directories
-# enable_render = true
-# enable_install = true
+auto_rollback = true
+enable_render = true
+enable_install = true
 
 # Host Requirements & Prerequisites (Declarative checks; skip package if unmet)
 [package.requirements]
@@ -31,7 +32,7 @@ source_directory = "src"          # Package root relative to package directory
 
 # Lifecycle Hooks (Optional, set to script path or "disable" to turn off)
 [hooks]
-failure_is_fatal = false
+failure_is_fatal = true
 # probe          = ""           # Pre-flight requirement check (Exit 0 = Met, Exit != 0 = Unmet)
 # prepare_source     = ""
 # post_render    = ""

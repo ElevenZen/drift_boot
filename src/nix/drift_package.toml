@@ -8,6 +8,7 @@ source_directory = "src"          # Package root relative to package directory
 # Advanced Flags
 # sudo = false
 # fully_controlled_dirs = []      # Sync deletions inside these directories
+auto_rollback = true
 enable_render = true
 enable_install = true
 
@@ -16,7 +17,7 @@ binary = ["nix"]       # Executables required in host env PATH
 
 # Lifecycle Hooks (Optional, set to script path or "disable" to turn off)
 [hooks]
-failure_is_fatal = false
+failure_is_fatal = true
 # prepare_source     = ""
 # post_render    = ""
 # pre_install    = ""
@@ -26,7 +27,7 @@ post_update    = "drift_hooks/update_home_manager.bash"
 # pre_uninstall  = ""
 # post_uninstall = ""
 # health         = ""
-timeout          = 600
+# timeout          = 600
 
 # Windows-Specific Lifecycle Hooks (Optional overrides, e.g. post_install = "disable")
 [hooks.windows]
