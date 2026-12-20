@@ -1,0 +1,59 @@
+# src/mise/drift_package.toml
+[package]
+install_method = "stow"  # Options: "stow" (symlink) or "copy" (physical)
+target_directory = "~/.config/mise"   # Destination for this package
+# target_directory_windows = "~"  # Windows-specific destination override
+source_directory = "src"          # Package root relative to package directory
+
+# Advanced Flags
+# sudo = false
+# fully_controlled_dirs = []      # Sync deletions inside these directories
+# enable_render = true
+# enable_install = true
+
+# Host Requirements & Prerequisites (Declarative checks; skip package if unmet)
+[package.requirements]
+# os = ["linux"]                # Allowed OS: "linux", "darwin", "windows", "freebsd"
+# arch = ["x86_64", "aarch64"]  # Allowed Arch: "x86_64", "arm64", "aarch64"
+# distro = ["arch", "ubuntu"]   # Allowed Linux Distro IDs
+# binary = ["mise"]            # Required binary in host $PATH
+# env = ["WAYLAND_DISPLAY"]     # Required environment variables when starting drift
+# ip = ["192.168.1.0/24"]       # Matches host LAN IP address (exact, CIDR, or wildcard)
+
+# Package Environment Variables
+[env.override]
+# Highest-priority package variables (overrides workspace configs, secrets, and system facts; CLI environment takes precedence)
+# SAMPLE_OVERRIDE_VAR = "custom_value"
+
+[env.fallback]
+# Baseline default values (applied only when a variable is unset across all other scopes)
+# SAMPLE_FALLBACK_VAR = "default_value"
+
+# Lifecycle Hooks (Optional, set to script path or "disable" to turn off)
+[hooks]
+failure_is_fatal = false
+# probe          = ""           # Pre-flight requirement check (Exit 0 = Met, Exit != 0 = Unmet)
+# prepare_source     = ""
+# post_render    = ""
+# pre_install    = ""
+post_install   = "drift_hooks/install_tools.bash"
+# pre_update     = ""
+post_update    = "drift_hooks/install_tools.bash"
+# pre_uninstall  = ""
+# post_uninstall = ""
+# health         = ""
+# timeout        = 120
+
+# Windows-Specific Lifecycle Hooks (Optional overrides, e.g. post_install = "disable")
+[hooks.windows]
+# probe          = ""
+# prepare_source     = ""
+# post_render    = ""
+# pre_install    = ""
+# post_install   = ""
+# pre_update     = ""
+# post_update    = ""
+# pre_uninstall  = ""
+# post_uninstall = ""
+# health         = ""
+# timeout        = 120

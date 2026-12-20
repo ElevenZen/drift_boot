@@ -1,0 +1,42 @@
+# src/nix/drift_package.toml
+[package]
+install_method = "copy"  # Nix only accept copy method
+target_directory = "~/.config/home-manager"   # Destination for this package
+# target_directory_windows = "~"  # Windows-specific destination override
+source_directory = "src"          # Package root relative to package directory
+
+# Advanced Flags
+# sudo = false
+# fully_controlled_dirs = []      # Sync deletions inside these directories
+enable_render = true
+enable_install = true
+
+[package.requirements]
+binary = ["nix"]       # Executables required in host env PATH
+
+# Lifecycle Hooks (Optional, set to script path or "disable" to turn off)
+[hooks]
+failure_is_fatal = false
+# prepare_source     = ""
+# post_render    = ""
+# pre_install    = ""
+post_install   = "drift_hooks/update_home_manager.bash"
+# pre_update     = ""
+post_update    = "drift_hooks/update_home_manager.bash"
+# pre_uninstall  = ""
+# post_uninstall = ""
+# health         = ""
+timeout          = 600
+
+# Windows-Specific Lifecycle Hooks (Optional overrides, e.g. post_install = "disable")
+[hooks.windows]
+# prepare_source     = ""
+# post_render    = ""
+# pre_install    = ""
+# post_install   = ""
+# pre_update     = ""
+# post_update    = ""
+# pre_uninstall  = ""
+# post_uninstall = ""
+# health         = ""
+# timeout        = 120

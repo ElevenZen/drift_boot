@@ -1,0 +1,25 @@
+[tools]
+# Essential CLI tools on all machines
+atuin = "latest"
+bat = "latest"
+bazel = "latest"
+duckdb = "latest"
+eza = "latest"
+fd = "latest"
+fzf = "latest"
+gh = "latest"
+gitleaks = "latest"
+glow = "latest"
+go = "latest"
+hunk = "latest"
+jq = "latest"
+meson = "latest"
+ninja = "latest"
+neovim = "stable"
+pipx = "latest"
+ripgrep = "latest"
+# tmux = "latest"
+uv = "latest"
+zoxide = "latest"
+
+

@@ -1,0 +1,148 @@
+# =====================================================================
+# drift_workspace.toml Configuration
+# =====================================================================
+syntax_version = 1
+
+# ---------------------------------------------------------------------
+# Workspace Environment Variables, Native Variable Stitching & Secrets
+# ---------------------------------------------------------------------
+# Drift configurations natively support topological variable self-referencing and stitching (${var-name}, where var_name uses [A-Za-z0-9_])
+# directly within .toml files. External render engines (e.g. drift_workspace.local.envst.toml) can also
+# be used if desired, but native self-referencing is the built-in, zero-dependency default.
+#
+# Variable Stitching & Referencing Rules:
+# 1. Topological Stitching in [env.default]: Variables can reference each other (see DRIFT_SAMPLE_SOCKS_PROXY below).
+#    Drift builds a dependency DAG and resolves variables in topological order with cycle detection.
+# 2. External References: You can reference host environment variables (HOME, USER), secret vault entries,
+#    and auto-populated system facts (drift_os, drift_arch, drift_distro, drift_hostname, drift_user).
+# 3. Unidirectional Evaluation Flow: ONLY variables defined in environment tables ([env.default], [env.secrets])
+#    and inherited process environment/facts can be referenced across other drift_workspace.toml sections.
+# 4. Values-Only Scope: Variable stitching and interpolation occurs STRICTLY within configuration field values
+#    (strings, arrays). Variable references are NEVER evaluated in TOML keys, table names, or section headers.
+# 5. Escaping: Use a leading backslash (\${var-name}) to prevent interpolation and preserve literal text.
+# 6. Advanced Priority Tuning: Drift also supports [env.override] (highest priority) and [env.fallback] (soft baseline).
+#    See 'drift help drift_workspace.toml' for full 6-tier details.
+[env.default]
+MixedProxyHost="127.0.0.1"
+MixedProxyPort=7888
+MixedProxyUser=""
+MixedProxyPass=""
+
+[env.secrets]
+# Secret credentials with log masking and clean-room isolation across lifecycle hooks and render processes.
+# Secrets defined here take precedence over [secrets] / config/secrets.env and can be referenced via ${var-name}.
+# GITHUB_TOKEN = "ghp_xxxxxxxxxxxxxxxxxxxx"
+# OPENAI_API_KEY = "sk-proj-xxxxxxxxxxxxxxxxxxxx"
+
+[secrets]
+# External secrets file and in-memory decryption provider (e.g. age, sops, gpg, 1Password CLI).
+# When omitted, Drift falls back to reading 'config/secrets.env' as an optional plaintext .env file.
+# Placeholders in decrypt_command: %i = key_file, %s = secrets_file (relative paths resolve against 'config/').
+# If decrypt_command is omitted, secrets_file is read as a plaintext UTF-8 .env file.
+# decrypt_command = "age --decrypt -i %i %s"
+# secrets_file = "secrets.env.age"
+# key_file = "~/.ssh/id_ed25519"
+
+[env.fallback]
+# Soft baseline defaults and host environment variable tracking (Tier 6: overridden when set in host env).
+# Declare ambient host environment variables here if templates or scripts depend on them:
+# EDITOR = "vim"
+# Declaring host variables in [env.fallback] incorporates them into Drift's Merkle render cache tracking
+# without capturing volatile ambient session noise (SHLVL, OLDPWD, SSH_AUTH_SOCK, etc.).
+
+# ---------------------------------------------------------------------
+# Enabled Packages Registry
+# ---------------------------------------------------------------------
+# Key: package folder name under src/
+# Value: True/False to enable or disable the package globally
+# For example, "pkg_a = true" will enable package "pkg_a".
+# Entry "DEFAULT = true | false" will set the default value for unlisted packages.
+# "DEFAULT = false" is the default setting.
+[packages.enable]
+DEFAULT = false
+sys_basic_ubuntu = true
+nix = true
+mise = true
+
+# ---------------------------------------------------------------------
+# Render Engines Configuration
+# ---------------------------------------------------------------------
+# Define template rendering engines for compiling dotfiles and configuration templates.
+# Note: Standard .toml files already support native ${var-name} self-referencing without engines.
+# Render engines below compile template files (e.g. .zshrc.envst, config.j2, or drift_workspace.local.envst.toml).
+#
+# IMPORTANT: 'input_file' fields in render engines are specified as names BEFORE rendering
+# (e.g. "mustache.envst.json" rather than "mustache.json"). Because input files frequently contain
+# engine suffixes indicating which engine compiles them, specifying the pre-rendered source name
+# enables Drift to unambiguously detect dependencies (DAG) and compile them in topological order.
+[render.envsubst]
+# Built-in cross-platform variable substitution engine (recommended for cross-platform configurations).
+# Expands ${var-name} using resolved workspace and package [env] tables without external shell dependencies.
+# Files with name "file.envst.suffix" or "file.envst" will be rendered using this engine.
+suffix = "envst"
+render_command = "internal"
+
+# ---------------------------------------------------------------------
+# Workspace Configuration
+# ---------------------------------------------------------------------
+[workspace]
+# Global default target directory (supports ~ home expansion and ${var-name} interpolation)
+default_target_directory = "~"
+
+# Global default installation method
+# Options: "symlink" (symlinks) or "copy" (physical copies). Default is "symlink".
+default_install_method = "symlink"
+
+# Source directory for packages, default value is "src"
+source_directory = "src"
+
+# Sandbox rendering output path
+render_directory = "render"
+
+# Deployment database tracking folder
+install_directory = "install"
+
+# Backup archive folder for collisions & deletions
+backup_directory = "backup"
+
+# Optional dynamic Python workspace configuration hook file (relative to the 'config/' directory).
+# Defaults to "drift_workspace.py".
+# hook_file = "drift_workspace.py"
+
+# ---------------------------------------------------------------------
+# Workspace Behavioral Settings
+# ---------------------------------------------------------------------
+# [settings]
+# Automatically inject non-interactive environment variables during lifecycle hooks (default: true)
+# hook_inject_non_interactive_envs = true
+
+# Automatically ensure lifecycle hook scripts in src/ have executable permissions (default: true)
+# Set to false if you want src/ to remain strictly unmodified by render.
+# ensure_hooks_executable_in_src = true
+
+# Text encoding used to decode lifecycle hook stdout/stderr streams (default: "system").
+# Accepts "system" (to automatically use the host OS preferred codepage) or any valid Python
+# codec (e.g. "utf-8", "gbk", "cp936", "cp1252").
+# NOTE (Windows): Because hook output is decoded as a single stream per script, avoid mixing
+# native Windows console utilities (which output in the local OEM/ANSI codepage, e.g. GBK/CP1252)
+# with UNIX/MSYS2 utilities (which output UTF-8) inside the same hook script. On Windows, prefer
+# PowerShell (.ps1) hooks when invoking Windows core utilities, or explicitly set
+# [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 inside the script.
+# hook_output_encoding = "system"
+
+# Workspace-wide default execution timeout (in seconds) for lifecycle, custom, and health hooks (default: false / unlimited).
+# Set a positive number (e.g. 120) to enforce a global timeout, or false / -1 / "none" / "disable" to disable.
+# Individual packages can override or disable this via [hooks] timeout or [hooks.<name>] timeout.
+# hook_timeout = false
+
+# Optional Git identity for render/ and install/ auto-commits.
+# Useful on machines without a global Git user or to use a separate identity.
+# Applied to render/.git/config and install/.git/config during 'drift repair'.
+# git_user_name = "Drift Bot"
+# git_user_email = "drift@localhost"
+
+# Automatic rollback policy on fatal installation failure during 'drift deploy' / 'drift apply'.
+# Options: "auto" (read [package] auto_rollback, default), "always"/"yes", or "never"/"no".
+# rollback = "auto"
+
+
