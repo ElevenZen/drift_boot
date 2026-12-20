@@ -1,3 +1,6 @@
+[settings]
+jobs = 4
+
 [tools]
 # Essential CLI tools on all machines
 atuin = "latest"
