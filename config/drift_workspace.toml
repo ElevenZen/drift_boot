@@ -63,6 +63,7 @@ DEFAULT = false
 sys_basic_ubuntu = true
 nix = true
 mise = true
+vcpkg = true
 
 # ---------------------------------------------------------------------
 # Render Engines Configuration

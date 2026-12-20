@@ -1,0 +1,129 @@
+# src/vcpkg/drift_package.toml
+syntax_version = 1
+
+[package]
+install_method = "symlink"  # Options: "symlink" (symlink) or "copy" (physical)
+target_directory = "~/.local/bin"    # Destination for this package
+# target_directory_windows = "~"  # Windows-specific destination override
+source_directory = "output"  # Subdirectory within this package containing files to render and deploy
+
+# Advanced Flags
+# hook_file = "drift_package.py"  # Dynamic Python hook (configure_package(context))
+# sudo = false
+auto_rollback = true              # Automatically rollback all batch packages if this package fails installation
+# fully_controlled_dirs = []      # Audit & reverse-sync host-created files for adoption (FCD)
+enable_render = false
+enable_install = true
+
+# Host Requirements & Prerequisites (Declarative checks; skip package if unmet)
+[package.requirements]
+# os = ["linux"]                # Allowed OS: "linux", "darwin", "windows", "freebsd"
+# arch = ["x86_64", "aarch64"]  # Allowed Arch: "x86_64", "arm64", "aarch64"
+# distro = ["arch", "ubuntu"]   # Allowed Linux Distro IDs
+# binary = ["git"]              # Required binary(ies) in host env PATH
+# env = ["WAYLAND_DISPLAY"]     # Required environment variables when starting drift
+# ip = ["192.168.1.0/24"]       # Matches host LAN IP address (exact, CIDR, or wildcard)
+
+# ---------------------------------------------------------------------
+# Package Environment Variables, Native Self-Referencing & Secrets
+# ---------------------------------------------------------------------
+# Drift TOML configurations natively support topological variable self-referencing (${var-name}, where var_name uses [A-Za-z0-9_]).
+# External render engines (e.g. drift_package.envst.toml) can also be used if dynamic generation
+# is needed, but native self-referencing is the built-in, zero-dependency default for .toml files.
+#
+# Referencing Rules:
+# 1. Topological Stitching in [env.default]: Standard package variables (Package default beats Workspace default).
+#    Drift builds a dependency DAG and resolves variables in topological order with cycle detection.
+# 2. Secrets in [env.secrets]: Package-scoped private credentials with log masking and clean-room isolation.
+# 3. Non-Env Sections: Fields across [package], [hooks], etc. can reference any resolved environment
+#    variables (e.g. HOME, USER) or package facts (e.g. drift_package_name) via ${var-name}.
+#    Variables defined outside environment tables cannot be referenced inside environment tables.
+# 4. Values-Only Scope: Variable stitching and interpolation occurs STRICTLY within configuration field values
+#    (strings, arrays). Variable references are NEVER evaluated in TOML keys, table names, or section headers.
+# 5. Escaping: Use a leading backslash (\${var-name}) to keep literal strings.
+# 6. Advanced Priority Tuning: Drift also supports [env.override] (highest priority) and [env.fallback] (soft baseline).
+#    See 'drift help drift_package.toml' for full 6-tier details.
+
+[env.default]
+# Package default configuration values (Package > Workspace)
+# APP_PORT = "8080"
+# APP_HOST = "localhost"
+# Values can reference other variables or facts (e.g. HOME, drift_package_name) via ${var-name}
+
+# [env.secrets]
+# Package-scoped secrets with clean-room isolation and log masking (Package > Workspace > secrets.env)
+# API_SECRET_TOKEN = "pkg_secret_xxxxxxxxxxxx"
+
+# [env.fallback]
+# Soft baseline defaults and host environment variable tracking (Tier 6: overridden when set in host env).
+# Declare ambient host environment variables here if templates or scripts depend on them:
+# THEME = "dark"
+# Declaring host variables in [env.fallback] incorporates them into Drift's Merkle render cache tracking
+# without capturing volatile ambient session noise (SHLVL, OLDPWD, SSH_AUTH_SOCK, etc.).
+
+
+# Lifecycle & Custom Hooks (Optional; shorthand string/list, "disable", or per-hook sub-table)
+# Note: All package-internal hook scripts and their dependencies MUST reside within 'drift_hooks/' (e.g. drift_hooks/setup.sh).
+# If a hook is authored as a template (e.g. drift_hooks/health.sh.envst), configure its rendered name (drift_hooks/health.sh).
+# If you want to install hook files or files needed by hooks, create a symlink inside 'drift_hooks/'.
+# Drift automatically resolves and renders matching template files into .drift/hooks/ before executing hooks.
+[hooks]
+# timeout             = false        # Hook timeout in seconds (e.g. 120); omit to inherit [settings] hook_timeout (default: false / unlimited), or set false/-1/"none"/"disable" to disable
+# preflight_check     = true         # Default pre-flight binary/path existence verification
+# failure_is_fatal    = true         # Default rollback fatality for installation hooks (pre/post_install, pre/post_update)
+# probe               = "drift_hooks/check_deps.sh" # Pre-flight requirement check (Exit 0 = Met, Exit != 0 = Unmet)
+prepare_source      = "drift_hooks/download_vcpkg.bash"
+# post_render         = "drift_hooks/post_render.sh"
+# pre_install         = "drift_hooks/bootstrap.sh"
+# post_install        = "drift_hooks/post_install.sh"
+# pre_update          = "drift_hooks/pre_update.sh"
+# post_update         = "drift_hooks/post_update.sh"
+# pre_uninstall       = "drift_hooks/pre_uninstall.sh"
+# post_uninstall      = "drift_hooks/post_uninstall.sh"
+# health              = "drift_hooks/health.sh"
+
+# Per-Hook Policy Sub-Table Example (co-locates command with timeout, preflight_check, failure_is_fatal)
+# [hooks.post_install]
+# command          = "drift_hooks/post_install.sh"
+# timeout          = 30
+# preflight_check  = true
+# failure_is_fatal = true
+
+# Windows-Specific Hook Overrides (Optional; inherits omitted fields from [hooks] / [hooks.<name>])
+[hooks.windows]
+# probe               = "drift_hooks/check_deps.bat"
+# prepare_source      = "drift_hooks/prepare_source.ps1"
+# post_render         = "drift_hooks/post_render.ps1"
+# pre_install         = "drift_hooks/bootstrap.ps1"
+# post_install        = "drift_hooks/post_install.ps1"
+# pre_update          = "drift_hooks/pre_update.ps1"
+# post_update         = "drift_hooks/post_update.ps1"
+# pre_uninstall       = "drift_hooks/pre_uninstall.ps1"
+# post_uninstall      = "drift_hooks/post_uninstall.ps1"
+# health              = "drift_hooks/health.ps1"
+
+# [hooks.windows.post_install]
+# command = "drift_hooks/post_install.ps1"  # Overrides command; inherits timeout/preflight_check/failure_is_fatal
+
+# Custom On-Demand Hooks (`drift hook <pkg> <name>`; default tier = "install")
+# [hooks.custom]
+# reload = "drift_hooks/reload.sh"
+# [hooks.custom.build]
+# tier            = "source"                # Options: "source", "render", or "install" (default)
+# timeout         = 60
+# preflight_check = true
+# command         = "drift_hooks/build.sh"
+
+# ---------------------------------------------------------------------
+# Package-Level Render Engines (Optional Custom Engines or Overrides)
+# ---------------------------------------------------------------------
+# Packages can define custom render engines or override workspace engines.
+# Note: Unlike hook fields (which are names AFTER rendering), 'input_file' fields
+# in render engines are specified as names BEFORE rendering (e.g. "custom_data.envst.json").
+# This allows Drift to detect engine suffixes and compile input dependencies in topological order.
+# All input_file paths must reside within this package directory (src/<pkg>/); paths outside are forbidden.
+# [render.custom]
+# input_file     = "data.json"
+# suffix         = "custom"
+# render_command = "jq -r -f %s %i"
+# use_env        = true   # Default when omitted; set false for input-file-only engines (mustache, jinja2, tera, jq, cue) to ignore unrelated [env] & host fact changes
