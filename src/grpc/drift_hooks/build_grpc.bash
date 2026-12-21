@@ -4,10 +4,18 @@
 
 set -euo pipefail
 
+if [[ -z "${drift_package_source_dir:-}" ]]; then
+    echo "ERROR: drift_package_source_dir is not set." >&2
+    exit 1
+fi
+drift_package_source_dir="$(realpath "$drift_package_source_dir")"
+
 GRPC_VERSION=${GRPC_VERSION:-v1.85.0}
 BORINGSSL_CUSTOM_PREFIX=${BORINGSSL_CUSTOM_PREFIX:-}
+CLEAN_BUILD=${CLEAN_BUILD:-0}
 echo "CONFIG: GRPC_VERSION=${GRPC_VERSION}" >&2
 echo "CONFIG: BORINGSSL_CUSTOM_PREFIX=${BORINGSSL_CUSTOM_PREFIX}" >&2
+echo "CONFIG: CLEAN_BUILD=${CLEAN_BUILD}" >&2
 
 MakeJobs=$(($(nproc) - 4))
 if [ "$MakeJobs" -lt 1 ]; then
@@ -27,11 +35,9 @@ check_git_repo() {
     if [[ ! -d "$dir/.git" ]]; then
         return 1
     fi
-    # check if inside a git work tree
     if ! git -C "$dir" rev-parse --is-inside-work-tree &>/dev/null; then
         return 1
     fi
-    # check git integrity
     if ! git -C "$dir" fsck --no-dangling --connectivity-only &>/dev/null; then
         return 1
     fi
@@ -39,66 +45,63 @@ check_git_repo() {
 }
 
 check_abseil_compiled() {
-    if [[ ! -f "$AbseilOutputDir/lib64/libabsl_base.a" ]]; then
-        echo "INFO: abseil static library not found in $AbseilOutputDir/lib64." >&2
+    if [[ ! -f "$AbseilOutputDir/lib/libabsl_base.a" ]]; then
+        echo "INFO: abseil static library not found in $AbseilOutputDir/lib." >&2
         return 1
     fi
-    # use pkg-config to check if abseil can be loaded
-    export PKG_CONFIG_PATH="$AbseilOutputDir/lib64/pkgconfig:$PKG_CONFIG_PATH"
+    export PKG_CONFIG_PATH="$AbseilOutputDir/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
     if ! pkg-config --exists absl_base; then
-        echo "INFO: pkg-config cannot find absl_base in $AbseilOutputDir/lib64/pkgconfig." >&2
+        echo "INFO: pkg-config cannot find absl_base in $AbseilOutputDir/lib/pkgconfig." >&2
         return 1
     fi
     return 0
 }
 
 check_protobuf_compiled() {
-    if [[ ! -f "$ProtobufOutputDir/lib64/libprotobuf.a" ]]; then
-        echo "INFO: protobuf static library not found in $ProtobufOutputDir/lib64." >&2
+    if [[ ! -f "$ProtobufOutputDir/lib/libprotobuf.a" ]]; then
+        echo "INFO: protobuf static library not found in $ProtobufOutputDir/lib." >&2
         return 1
     fi
-    # use pkg-config to check if protobuf can be loaded
-    export PKG_CONFIG_PATH="$ProtobufOutputDir/lib64/pkgconfig:$PKG_CONFIG_PATH"
+    export PKG_CONFIG_PATH="$ProtobufOutputDir/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
     if ! pkg-config --exists protobuf; then
-        echo "INFO: pkg-config cannot find protobuf in $ProtobufOutputDir/lib64/pkgconfig." >&2
+        echo "INFO: pkg-config cannot find protobuf in $ProtobufOutputDir/lib/pkgconfig." >&2
         return 1
     fi
     return 0
 }
 
 check_grpc_compiled() {
-    SSL_SYMBOL=${BORINGSSL_CUSTOM_PREFIX:+${BORINGSSL_CUSTOM_PREFIX}_}SSL_new
-    echo "INFO: checking grpc static library for symbol $SSL_SYMBOL ..." >&2
-    echo "INFO: checking grpc static library in $GrpcOutputDir/lib64/ ..." >&2
+    local ssl_symbol="${BORINGSSL_CUSTOM_PREFIX:+${BORINGSSL_CUSTOM_PREFIX}_}SSL_new"
+    echo "INFO: checking grpc static library for symbol $ssl_symbol ..." >&2
+    echo "INFO: checking grpc static library in $GrpcOutputDir/lib/ ..." >&2
 
     # don't use 'grep -q' after pipe here, because it will produce pipefail error.
-    if [[ ! -f "$GrpcOutputDir/lib64/libssl.a" ]]; then
-        echo "INFO: grpc ssl static library not found in $GrpcOutputDir/lib64." >&2
+    if [[ ! -f "$GrpcOutputDir/lib/libssl.a" ]]; then
+        echo "INFO: grpc ssl static library not found in $GrpcOutputDir/lib." >&2
         return 1
-    elif ! nm -g "$GrpcOutputDir/lib64/libssl.a" | grep "T $SSL_SYMBOL" >/dev/null; then
+    elif ! nm -g "$GrpcOutputDir/lib/libssl.a" | grep "T $ssl_symbol" >/dev/null; then
         echo "INFO: grpc ssl static library is not the expected BoringSSL version." >&2
         return 1
     fi
 
-    if [[ ! -f "$GrpcOutputDir/lib64/libgrpc.a" ]]; then
-        echo "INFO: grpc static library not found in $GrpcOutputDir/lib64." >&2
+    if [[ ! -f "$GrpcOutputDir/lib/libgrpc.a" ]]; then
+        echo "INFO: grpc static library not found in $GrpcOutputDir/lib." >&2
         return 1
-    elif ! nm -g "$GrpcOutputDir/lib64/libgrpc.a" | grep "U $SSL_SYMBOL" >/dev/null; then
+    elif ! nm -g "$GrpcOutputDir/lib/libgrpc.a" | grep "U $ssl_symbol" >/dev/null; then
         echo "INFO: grpc static library is not requiring the expected BoringSSL version." >&2
         return 1
     else
         echo "GOOD: grpc static library is requiring the expected BoringSSL version." >&2
     fi
 
-    # use pkg-config to check if grpc can be loaded
-    echo "INFO: checking grpc++ pkg-config file in $GrpcOutputDir/lib64/pkgconfig ..." >&2
-    if [[ ! -f "$GrpcOutputDir/lib64/pkgconfig/grpc++.pc" ]]; then
-        echo "INFO: grpc++ pkg-config file not found in $GrpcOutputDir/lib64/pkgconfig." >&2
+    echo "INFO: checking grpc++ pkg-config file in $GrpcOutputDir/lib/pkgconfig ..." >&2
+    if [[ ! -f "$GrpcOutputDir/lib/pkgconfig/grpc++.pc" ]]; then
+        echo "INFO: grpc++ pkg-config file not found in $GrpcOutputDir/lib/pkgconfig." >&2
         return 1
     fi
-    export PKG_CONFIG_PATH="$GrpcOutputDir/lib64/pkgconfig:$AbseilOutputDir/lib64/pkgconfig:$ProtobufOutputDir/lib64/pkgconfig:$PKG_CONFIG_PATH"
+    export PKG_CONFIG_PATH="$GrpcOutputDir/lib/pkgconfig:$AbseilOutputDir/lib/pkgconfig:$ProtobufOutputDir/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
     if ! pkg-config --exists grpc++; then
-        echo "INFO: pkg-config cannot find grpc++ in $GrpcOutputDir/lib64/pkgconfig." >&2
+        echo "INFO: pkg-config cannot find grpc++ in $GrpcOutputDir/lib/pkgconfig." >&2
         return 1
     fi
     return 0
@@ -132,13 +135,14 @@ download_grpc() {
 
 build_abseil() {
     pushd "$GrpcSrcDir/third_party/abseil-cpp"
+    [[ $CLEAN_BUILD -eq 1 ]] && rm -rf build
     mkdir -p build && pushd build
     cmake .. \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_CXX_STANDARD=17 \
         -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
         -DCMAKE_INSTALL_PREFIX="$AbseilOutputDir" \
-        -DCMAKE_INSTALL_LIBDIR=lib64 \
+        -DCMAKE_INSTALL_LIBDIR=lib \
         -DBUILD_SHARED_LIBS=OFF \
         -DABSL_PROPAGATE_CXX_STD=ON
 
@@ -155,16 +159,17 @@ build_abseil() {
 
 build_protobuf() {
     pushd "$GrpcSrcDir/third_party/protobuf"
+    [[ $CLEAN_BUILD -eq 1 ]] && rm -rf build
     mkdir -p build && pushd build
     cmake .. \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_CXX_STANDARD=17 \
         -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
         -DCMAKE_INSTALL_PREFIX="$ProtobufOutputDir" \
-        -DCMAKE_INSTALL_LIBDIR=lib64 \
+        -DCMAKE_INSTALL_LIBDIR=lib \
         -DCMAKE_PREFIX_PATH="$AbseilOutputDir" \
         -DBUILD_SHARED_LIBS=OFF \
-        -Dprotobuf_ABSL_PROVIDER=package \
+        -Dprotobuf_LOCAL_DEPENDENCIES_ONLY=ON \
         -Dprotobuf_BUILD_SHARED_LIBS=OFF \
         -Dprotobuf_BUILD_TESTS=OFF
 
@@ -185,25 +190,34 @@ build_grpc() {
     grep -qF 'WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} COMMENT "Verifying symbol prefixing"' "$bssl_cmake" || \
         sed -i 's/COMMENT "Verifying symbol prefixing"/WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} &/' "$bssl_cmake"
 
+    local extra_cmake_args=()
+    if [[ -n "${BORINGSSL_CUSTOM_PREFIX}" ]]; then
+        extra_cmake_args+=(
+            "-DBORINGSSL_PREFIX=${BORINGSSL_CUSTOM_PREFIX}"
+            "-DCMAKE_C_FLAGS=-DBORINGSSL_PREFIX=${BORINGSSL_CUSTOM_PREFIX}"
+            "-DCMAKE_CXX_FLAGS=-DBORINGSSL_PREFIX=${BORINGSSL_CUSTOM_PREFIX}"
+        )
+    fi
+
     pushd "$GrpcSrcDir/cmake"
+    [[ $CLEAN_BUILD -eq 1 ]] && rm -rf build
     mkdir -p build && pushd build
+
     cmake ../.. \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_CXX_STANDARD=17 \
         -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
         -DCMAKE_PREFIX_PATH="$AbseilOutputDir;$ProtobufOutputDir" \
         -DCMAKE_INSTALL_PREFIX="$GrpcOutputDir" \
-        -DCMAKE_INSTALL_LIBDIR=lib64 \
-        -DCMAKE_C_FLAGS="-DBORINGSSL_PREFIX=${BORINGSSL_CUSTOM_PREFIX}" \
-        -DCMAKE_CXX_FLAGS="-DBORINGSSL_PREFIX=${BORINGSSL_CUSTOM_PREFIX}" \
+        -DCMAKE_INSTALL_LIBDIR=lib \
         -DBUILD_SHARED_LIBS=OFF \
-        -DBORINGSSL_PREFIX="${BORINGSSL_CUSTOM_PREFIX}" \
         -DgRPC_SSL_PROVIDER=module \
         -DgRPC_ZLIB_PROVIDER=package \
         -DgRPC_ABSL_PROVIDER=package \
         -DgRPC_PROTOBUF_PROVIDER=package \
-        -DgRPC_INSTALL_LIBDIR=lib64 \
-        -DgRPC_INSTALL_CMAKEDIR=lib64/cmake/grpc
+        -DgRPC_INSTALL_LIBDIR=lib \
+        -DgRPC_INSTALL_CMAKEDIR=lib/cmake/grpc \
+        "${extra_cmake_args[@]+"${extra_cmake_args[@]}"}"
 
     cmake --build . -j"${MakeJobs}"
 
@@ -217,17 +231,21 @@ build_grpc() {
 }
 
 entrypoint() {
-    if [[ -z "$drift_package_source_dir" ]]; then
-        echo "ERROR: drift_package_source_dir is not set." >&2
-        exit 1
+    echo "INFO: checking if abseil, protobuf and grpc has been compiled and can be used..." >&2
+
+    if [[ $CLEAN_BUILD -eq 1 ]]; then
+        echo "INFO: CLEAN_BUILD is set to 1, forcing rebuild of abseil, protobuf and grpc." >&2
+        local abseil_status=1
+        local protobuf_status=1
+        local grpc_status=1
+    else
+        set +e
+        check_abseil_compiled; local abseil_status=$?
+        check_protobuf_compiled; local protobuf_status=$?
+        check_grpc_compiled; local grpc_status=$?
+        set -e
     fi
 
-    echo "INFO: checking if abseil, protobuf and grpc has been compiled and can be used..." >&2
-    set +e
-    check_abseil_compiled; local abseil_status=$?
-    check_protobuf_compiled; local protobuf_status=$?
-    check_grpc_compiled; local grpc_status=$?
-    set -e
     if [[ $abseil_status -eq 0 ]] && [[ $protobuf_status -eq 0 ]] && [[ $grpc_status -eq 0 ]]; then
         echo "INFO: abseil, protobuf and grpc are already compiled, skip build." >&2
         return 0
@@ -263,4 +281,3 @@ entrypoint() {
 }
 
 entrypoint
-

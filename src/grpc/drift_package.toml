@@ -55,6 +55,7 @@ os = ["linux"]                # Allowed OS: "linux", "darwin", "windows", "freeb
 # Package default configuration values (Package > Workspace)
 # Values can reference other variables or facts (e.g. HOME, drift_package_name) via ${var-name}
 BORINGSSL_CUSTOM_PREFIX = "MY_PREFIX"
+CLEAN_BUILD = 0
 
 # [env.secrets]
 # Package-scoped secrets with clean-room isolation and log masking (Package > Workspace > secrets.env)
