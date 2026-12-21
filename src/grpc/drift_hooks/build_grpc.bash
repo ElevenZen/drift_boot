@@ -51,7 +51,8 @@ check_abseil_compiled() {
     fi
     export PKG_CONFIG_PATH="$AbseilOutputDir/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
     if ! pkg-config --exists absl_base; then
-        echo "INFO: pkg-config cannot find absl_base in $AbseilOutputDir/lib/pkgconfig." >&2
+        pkg-config --libs absl_base
+        echo "INFO: pkg-config cannot load absl_base in $AbseilOutputDir/lib/pkgconfig." >&2
         return 1
     fi
     return 0
@@ -64,7 +65,8 @@ check_protobuf_compiled() {
     fi
     export PKG_CONFIG_PATH="$ProtobufOutputDir/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
     if ! pkg-config --exists protobuf; then
-        echo "INFO: pkg-config cannot find protobuf in $ProtobufOutputDir/lib/pkgconfig." >&2
+        pkg-config --libs protobuf
+        echo "INFO: pkg-config cannot load protobuf in $ProtobufOutputDir/lib/pkgconfig." >&2
         return 1
     fi
     return 0
@@ -101,7 +103,8 @@ check_grpc_compiled() {
     fi
     export PKG_CONFIG_PATH="$GrpcOutputDir/lib/pkgconfig:$AbseilOutputDir/lib/pkgconfig:$ProtobufOutputDir/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
     if ! pkg-config --exists grpc++; then
-        echo "INFO: pkg-config cannot find grpc++ in $GrpcOutputDir/lib/pkgconfig." >&2
+        pkg-config --libs grpc++
+        echo "INFO: pkg-config cannot load grpc++ in $GrpcOutputDir/lib/pkgconfig." >&2
         return 1
     fi
     return 0
@@ -238,6 +241,7 @@ entrypoint() {
         local abseil_status=1
         local protobuf_status=1
         local grpc_status=1
+        rm -rf "$AbseilOutputDir" "$ProtobufOutputDir" "$GrpcOutputDir"
     else
         set +e
         check_abseil_compiled; local abseil_status=$?
