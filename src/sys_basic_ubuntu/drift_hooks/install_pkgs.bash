@@ -5,7 +5,7 @@ sudo -E apt update
 sudo -E apt-get update && apt-get install -y --no-install-recommends \
   build-essential pkg-config cmake ninja-build \
   autoconf automake libtool texinfo bison flex \
-  libboost-all-dev libcurl4-openssl-dev libtest-output-perl \
+  libboost-all-dev libc-ares-dev libcurl4-openssl-dev libtest-output-perl \
   libncurses-dev libreadline-dev libssl-dev libuv1-dev \
   libpq-dev libmariadb-dev libsqlite3-dev libffi-dev libxml2-dev \
   zlib1g-dev libbz2-dev liblzma-dev libzstd-dev \
