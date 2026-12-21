@@ -3,13 +3,13 @@ syntax_version = 1
 
 [package]
 install_method = "symlink"  # Options: "symlink" (symlink) or "copy" (physical)
-target_directory = "/opt"    # Destination for this package
+target_directory = "~/.opt/"    # Destination for this package
 # target_directory_windows = "~"  # Windows-specific destination override
 source_directory = "output"  # Subdirectory within this package containing files to render and deploy
 
 # Advanced Flags
 # hook_file = "drift_package.py"  # Dynamic Python hook (configure_package(context))
-sudo = true
+sudo = false
 auto_rollback = true              # Automatically rollback all batch packages if this package fails installation
 # fully_controlled_dirs = []      # Audit & reverse-sync host-created files for adoption (FCD)
 enable_render = false
@@ -17,6 +17,7 @@ enable_install = true
 
 [[package.dependencies]]
 name = sys_basic_ubuntu
+optional = true
 
 [[package.dependencies]]
 name = mise
