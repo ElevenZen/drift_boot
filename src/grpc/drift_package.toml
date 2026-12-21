@@ -16,11 +16,11 @@ enable_render = false
 enable_install = true
 
 [[package.dependencies]]
-name = sys_basic_ubuntu
+name = "sys_basic_ubuntu"
 optional = true
 
 [[package.dependencies]]
-name = mise
+name = "mise"
 
 # Host Requirements & Prerequisites (Declarative checks; skip package if unmet)
 [package.requirements]
