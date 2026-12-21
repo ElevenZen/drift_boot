@@ -27,5 +27,4 @@ sudo -E apt-get update && apt-get install -y --no-install-recommends \
 # This needs to accept EULA, so may not be suitable for automated scripts.
 # sudo apt install ttf-mscorefonts-installer
 
-sudo -E apt clean
 set +e
