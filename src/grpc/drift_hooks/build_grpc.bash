@@ -26,6 +26,7 @@ GrpcSrcDir="$drift_package_source_dir/src/grpc"
 GrpcOutputDir="$drift_package_source_dir/output/grpc-static"
 AbseilOutputDir="$drift_package_source_dir/output/abseil-static"
 ProtobufOutputDir="$drift_package_source_dir/output/protobuf-static"
+Re2OutputDir="$drift_package_source_dir/output/re2-static"
 
 check_git_repo() {
     local dir="$1"
@@ -49,10 +50,39 @@ check_abseil_compiled() {
         echo "INFO: abseil static library not found in $AbseilOutputDir/lib." >&2
         return 1
     fi
+    if [[ ! -f "$AbseilOutputDir/lib/cmake/absl/abslConfig.cmake" ]]; then
+        echo "INFO: abseil cmake config file not found in $AbseilOutputDir/lib/cmake/absl." >&2
+        return 1
+    fi
+    if [[ ! -f "$AbseilOutputDir/lib/pkgconfig/absl_base.pc" ]]; then
+        echo "INFO: abseil pkg-config file not found in $AbseilOutputDir/lib/pkgconfig." >&2
+        return 1
+    fi
     export PKG_CONFIG_PATH="$AbseilOutputDir/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
     if ! pkg-config --exists absl_base; then
         pkg-config --libs absl_base
         echo "INFO: pkg-config cannot load absl_base in $AbseilOutputDir/lib/pkgconfig." >&2
+        return 1
+    fi
+    return 0
+}
+
+check_re2_compiled() {
+    if [[ ! -f "$Re2OutputDir/lib/libre2.a" ]]; then
+        echo "INFO: re2 static library not found in $Re2OutputDir/lib." >&2
+        return 1
+    fi
+    if [[ ! -f "$Re2OutputDir/lib/cmake/re2/re2Config.cmake" ]]; then
+        echo "INFO: re2 cmake config file not found in $Re2OutputDir/lib/cmake/re2." >&2
+        return 1
+    fi
+    if [[ ! -f "$Re2OutputDir/lib/pkgconfig/re2.pc" ]]; then
+        echo "INFO: re2 pkg-config file not found in $Re2OutputDir/lib/pkgconfig." >&2
+        return 1
+    fi
+    export PKG_CONFIG_PATH="$Re2OutputDir/lib/pkgconfig:$AbseilOutputDir/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+    if ! pkg-config --exists re2; then
+        echo "INFO: pkg-config cannot find re2 in $Re2OutputDir/lib/pkgconfig." >&2
         return 1
     fi
     return 0
@@ -63,7 +93,15 @@ check_protobuf_compiled() {
         echo "INFO: protobuf static library not found in $ProtobufOutputDir/lib." >&2
         return 1
     fi
-    export PKG_CONFIG_PATH="$ProtobufOutputDir/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+    if [[ ! -f "$ProtobufOutputDir/lib/cmake/protobuf/protobuf-config.cmake" ]]; then
+        echo "INFO: protobuf cmake config file not found in $ProtobufOutputDir/lib/cmake/protobuf." >&2
+        return 1
+    fi
+    if [[ ! -f "$ProtobufOutputDir/lib/pkgconfig/protobuf.pc" ]]; then
+        echo "INFO: protobuf pkg-config file not found in $ProtobufOutputDir/lib/pkgconfig." >&2
+        return 1
+    fi
+    export PKG_CONFIG_PATH="$ProtobufOutputDir/lib/pkgconfig:$AbseilOutputDir/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
     if ! pkg-config --exists protobuf; then
         pkg-config --libs protobuf
         echo "INFO: pkg-config cannot load protobuf in $ProtobufOutputDir/lib/pkgconfig." >&2
@@ -101,7 +139,7 @@ check_grpc_compiled() {
         echo "INFO: grpc++ pkg-config file not found in $GrpcOutputDir/lib/pkgconfig." >&2
         return 1
     fi
-    export PKG_CONFIG_PATH="$GrpcOutputDir/lib/pkgconfig:$AbseilOutputDir/lib/pkgconfig:$ProtobufOutputDir/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+    export PKG_CONFIG_PATH="$GrpcOutputDir/lib/pkgconfig:$ProtobufOutputDir/lib/pkgconfig:$Re2OutputDir/lib/pkgconfig:$AbseilOutputDir/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
     if ! pkg-config --exists grpc++; then
         pkg-config --libs grpc++
         echo "INFO: pkg-config cannot load grpc++ in $GrpcOutputDir/lib/pkgconfig." >&2
@@ -160,6 +198,41 @@ build_abseil() {
     popd
 }
 
+build_re2() {
+    pushd "$GrpcSrcDir/third_party/re2"
+    if [[ "${CLEAN_BUILD:-0}" == "1" ]]; then
+        rm -rf build
+    fi
+    mkdir -p build && pushd build
+    cmake .. \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_CXX_STANDARD=17 \
+        -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+        -DCMAKE_INSTALL_PREFIX="$Re2OutputDir" \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DCMAKE_PREFIX_PATH="$AbseilOutputDir" \
+        -DBUILD_SHARED_LIBS=OFF \
+        -DRE2_BUILD_TESTING=OFF
+
+    cmake --build . -j"${MakeJobs}"
+
+    rm -rf "$Re2OutputDir" || {
+        echo "ERROR: remove existing re2 output directory failed." >&2
+        exit 1
+    }
+    cmake --install .
+
+    popd
+
+    # 仅安装 re2.pc（不触发二次编译，不改动源码目录里的 Makefile）
+    make common-install \
+        prefix="$Re2OutputDir" \
+        includedir="$Re2OutputDir/include" \
+        libdir="$Re2OutputDir/lib"
+
+    popd
+}
+
 build_protobuf() {
     pushd "$GrpcSrcDir/third_party/protobuf"
     [[ $CLEAN_BUILD -eq 1 ]] && rm -rf build
@@ -210,16 +283,22 @@ build_grpc() {
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_CXX_STANDARD=17 \
         -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-        -DCMAKE_PREFIX_PATH="$AbseilOutputDir;$ProtobufOutputDir" \
+        -DCMAKE_PREFIX_PATH="$AbseilOutputDir;$ProtobufOutputDir:$Re2OutputDir" \
         -DCMAKE_INSTALL_PREFIX="$GrpcOutputDir" \
         -DCMAKE_INSTALL_LIBDIR=lib \
         -DBUILD_SHARED_LIBS=OFF \
+        -DgRPC_RE2_PROVIDER=package \
         -DgRPC_SSL_PROVIDER=module \
         -DgRPC_ZLIB_PROVIDER=package \
+        -DgRPC_CARES_PROVIDER=package \
         -DgRPC_ABSL_PROVIDER=package \
         -DgRPC_PROTOBUF_PROVIDER=package \
         -DgRPC_INSTALL_LIBDIR=lib \
         -DgRPC_INSTALL_CMAKEDIR=lib/cmake/grpc \
+        -Dabsl_DIR="$AbseilOutputDir/lib/cmake/absl" \
+        -Dre2_DIR="$Re2OutputDir/lib/cmake/re2" \
+        -DProtobuf_DIR="$ProtobufOutputDir/lib/cmake/protobuf" \
+        -Dutf8_range_DIR="$ProtobufOutputDir/lib/cmake/utf8_range" \
         "${extra_cmake_args[@]+"${extra_cmake_args[@]}"}"
 
     cmake --build . -j"${MakeJobs}"
@@ -229,6 +308,24 @@ build_grpc() {
         exit 1
     }
     cmake --install .
+
+    # 仅在自定义前缀的 module 模式下，把 grpc.pc 中硬编码的 openssl 替换为 BoringSSL 静态库绝对路径
+    if [[ -n "${BORINGSSL_CUSTOM_PREFIX}" ]]; then
+        echo "INFO: modifying grpc.pc and grpc++.pc to use BoringSSL static libraries ..." >&2
+        for pc_file in "$GrpcOutputDir/lib/pkgconfig/grpc.pc" "$GrpcOutputDir/lib/pkgconfig/grpc++.pc"; do
+            if [[ -f "$pc_file" ]] && grep -qE '^Requires\.private:.*\bopenssl\b' "$pc_file"; then
+                sed -i '/^Requires\.private:/s/[[:space:]]*\bopenssl\b//g' "$pc_file"
+                if grep -q '^Libs\.private:' "$pc_file"; then
+                    sed -i 's|^Libs\.private:.*|& ${libdir}/libssl.a ${libdir}/libcrypto.a|' "$pc_file"
+                else
+                    echo 'Libs.private: ${libdir}/libssl.a ${libdir}/libcrypto.a' >> "$pc_file"
+                fi
+            fi
+        done
+    else
+        echo "INFO: no BORINGSSL_CUSTOM_PREFIX set, skip modifying grpc.pc and grpc++.pc." >&2
+    fi
+
     popd
     popd
 }
@@ -239,12 +336,14 @@ entrypoint() {
     if [[ $CLEAN_BUILD -eq 1 ]]; then
         echo "INFO: CLEAN_BUILD is set to 1, forcing rebuild of abseil, protobuf and grpc." >&2
         local abseil_status=1
+        local re2_status=1
         local protobuf_status=1
         local grpc_status=1
         rm -rf "$AbseilOutputDir" "$ProtobufOutputDir" "$GrpcOutputDir"
     else
         set +e
         check_abseil_compiled; local abseil_status=$?
+        check_re2_compiled; local re2_status=$?
         check_protobuf_compiled; local protobuf_status=$?
         check_grpc_compiled; local grpc_status=$?
         set -e
@@ -261,6 +360,12 @@ entrypoint() {
         build_abseil
     else
         echo "INFO: abseil already compiled, skip build." >&2
+    fi
+    if [[ $re2_status -ne 0 ]]; then
+        echo "INFO: re2 not compiled, proceeding to build re2." >&2
+        build_re2
+    else
+        echo "INFO: re2 already compiled, skip build." >&2
     fi
     if [[ $protobuf_status -ne 0 ]]; then
         echo "INFO: protobuf not compiled, proceeding to build protobuf." >&2
