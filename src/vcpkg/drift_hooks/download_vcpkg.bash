@@ -3,6 +3,10 @@
 # download vcpkg into package source directory vcpkg/src
 # bootstrap vcpkg in vcpkg/src
 
+set -euo pipefail
+VcpkgSrcDir="$drift_package_source_dir/src/vcpkg"
+VcpkgBin="$drift_package_source_dir/output/vcpkg"
+
 check_git_repo() {
     local dir="$1"
     if [[ ! -d "$dir" ]]; then
@@ -22,8 +26,6 @@ check_git_repo() {
     return 0
 }
 
-VcpkgSrcDir="$drift_package_source_dir/src"
-VcpkgBin="$drift_package_source_dir/output/vcpkg"
 check_vcpkg_bootstrap() {
     if [[ ! -x "$VcpkgBin" ]]; then
         return 1
@@ -41,6 +43,10 @@ download_vcpkg() {
         rm -rf "$VcpkgSrcDir" || exit 1
     fi
     echo "INFO: downloading vcpkg source code into $VcpkgSrcDir ..." >&2
+    mkdir -p "$VcpkgSrcDir" || {
+        echo "ERROR: create vcpkg source directory failed." >&2
+        exit 1
+    }
     git clone https://github.com/microsoft/vcpkg.git "$VcpkgSrcDir" || {
         echo "ERROR: download vcpkg source code failed." >&2
         exit 1
@@ -70,15 +76,21 @@ bootstrap_vcpkg() {
     fi
 }
 
-if [[ -z "$drift_package_source_dir" ]]; then
-    echo "ERROR: drift_package_source_dir is not set." >&2
-    exit 1
-fi
+entrypoint() {
+    if [[ -z "$drift_package_source_dir" ]]; then
+        echo "ERROR: drift_package_source_dir is not set." >&2
+        exit 1
+    fi
+    if check_vcpkg_bootstrap; then
+        echo "INFO: vcpkg already bootstrapped, skip download and bootstrap." >&2
+        exit 0
+    fi
+    download_vcpkg
+    bootstrap_vcpkg
+    if ! check_vcpkg_bootstrap; then
+        echo "ERROR: vcpkg bootstrap failed, vcpkg binary not found at $VcpkgBin." >&2
+        exit 1
+    fi
+}
 
-if check_vcpkg_bootstrap; then
-    echo "INFO: vcpkg already bootstrapped, skip download and bootstrap." >&2
-    exit 0
-fi
-
-download_vcpkg
-bootstrap_vcpkg
+entrypoint
